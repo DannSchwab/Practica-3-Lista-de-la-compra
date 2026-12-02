@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English texts (used when the device language is English) -->
+<resources>
+    <string name="app_name">Shopping list</string>
+    <string name="titulo">My shopping list</string>
+    <string name="hint_nombre">Item</string>
+    <string name="hint_cantidad">Quantity</string>
+    <string name="btn_agregar">Add to list</string>
+    <string name="eliminar">Delete</string>
+    <string name="formato_cantidad">Quantity: %1$d</string>
+    <string name="lista_vacia">The list is empty. Add something!</string>
+    <string name="error_nombre">Type the item name</string>
+    <string name="error_cantidad">Enter a quantity greater than 0</string>
+    <string name="articulo_anadido">%1$s added to the list</string>
+    <string name="articulo_eliminado">%1$s removed from the list</string>
+    <string name="menu_anadir">Add (+1)</string>
+    <string name="menu_eliminar">Delete</string>
+    <string name="desc_imagen">Item image</string>
+
+    <!-- Same order as the IMAGENES array in MainActivity -->
+    <string-array name="productos">
+        <item>Other product</item>
+        <item>Apples</item>
+        <item>Bread</item>
+        <item>Milk</item>
+        <item>Eggs</item>
+        <item>Water</item>
+        <item>Cheese</item>
+    </string-array>
+</resources>

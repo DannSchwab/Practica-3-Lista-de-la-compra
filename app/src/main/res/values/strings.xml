@@ -1,0 +1,28 @@
+<!--  Textos por defecto (español)  -->
+<resources>
+    <string name="app_name">Lista de la compra</string>
+    <string name="titulo">Mi lista de la compra</string>
+    <string name="hint_nombre">Artículo</string>
+    <string name="hint_cantidad">Cantidad</string>
+    <string name="btn_agregar">Añadir a la lista</string>
+    <string name="eliminar">Eliminar</string>
+    <string name="formato_cantidad">Cantidad: %1$d</string>
+    <string name="lista_vacia">La lista está vacía. ¡Añade algo!</string>
+    <string name="error_nombre">Escribe el nombre del artículo</string>
+    <string name="error_cantidad">Introduce una cantidad mayor que 0</string>
+    <string name="articulo_anadido">%1$s añadido a la lista</string>
+    <string name="articulo_eliminado">%1$s eliminado de la lista</string>
+    <string name="menu_anadir">Añadir (+1)</string>
+    <string name="menu_eliminar">Eliminar</string>
+    <string name="desc_imagen">Imagen del artículo</string>
+    <!--  Mismo orden que el array IMAGENES de MainActivity  -->
+    <string-array name="productos">
+        <item>Otro producto</item>
+        <item>Manzanas</item>
+        <item>Pan</item>
+        <item>Leche</item>
+        <item>Huevos</item>
+        <item>Agua</item>
+        <item>Queso</item>
+    </string-array>
+</resources>
