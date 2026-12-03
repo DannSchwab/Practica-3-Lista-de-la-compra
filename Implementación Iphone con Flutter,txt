@@ -1,0 +1,373 @@
+=====================================================================
+ PRÁCTICA 3 - LISTA DE LA COMPRA
+ Cómo sería la implementación para iPhone con Flutter
+ Centrado en: ADAPTADORES y MENÚS (Tema 5)
+=====================================================================
+
+
+0. POR QUÉ FLUTTER
+---------------------------------------------------------------------
+
+Flutter (lenguaje Dart, de Google) compila la misma app para Android
+y para iOS. Se ha elegido frente a otras opciones como React Native
+porque todo lo que pide esta práctica viene en su SDK oficial, sin
+librerías de terceros:
+
+  - Listas:                    ListView.builder
+  - Desplegable con imágenes:  DropdownButton
+  - Menú al mantener pulsado:  CupertinoActionSheet / CupertinoContextMenu
+  - Textos en varios idiomas:  flutter_localizations (ficheros .arb)
+
+Además, los widgets "Cupertino" tienen el aspecto nativo de iOS.
+
+
+1. PUNTO DE PARTIDA: CÓMO LO HACEMOS EN ANDROID
+---------------------------------------------------------------------
+
+En Android, mostrar una lista implica tres piezas separadas:
+
+  - Los DATOS: un ArrayList<Item>.
+  - La VISTA: un ListView (o un Spinner), que no sabe nada de los datos.
+  - El ADAPTADOR: una clase (ShoppingListAdapter extends BaseAdapter)
+    que hace de puente. Le dice al ListView cuántos elementos hay y
+    cómo se pinta cada uno.
+
+Para ello hay que implementar los métodos de BaseAdapter:
+
+  getCount()      -> cuántos elementos tiene la lista
+  getItem(pos)    -> el objeto de una posición
+  getItemId(pos)  -> un identificador para esa posición
+  getView(pos, convertView, parent)
+                  -> crea (o reutiliza) la vista de una fila y la
+                     rellena con los datos
+
+Además, el programador se encarga a mano de:
+
+  - Reciclar vistas: si convertView no es null se reutiliza en lugar
+    de inflar el XML otra vez.
+  - Patrón ViewHolder: guardar las referencias de findViewById en el
+    tag de la vista para no buscarlas en cada scroll.
+  - Avisar de los cambios: después de añadir o borrar en el ArrayList
+    hay que llamar a notifyDataSetChanged(). Si no, la lista no se
+    actualiza en pantalla.
+
+En el Spinner con imágenes hay que hacer un segundo adaptador
+(ProductoSpinnerAdapter) que implementa dos métodos de pintado:
+getView() para el elemento seleccionado y getDropDownView() para cada
+opción del desplegable.
+
+Y como cada fila tiene un botón "Eliminar", hay que poner
+descendantFocusability="blocksDescendants" en la fila. Sin eso, el
+botón se queda con el foco y la pulsación larga del menú contextual
+no funciona.
+
+
+2. EL CAMBIO DE MENTALIDAD: INTERFAZ DECLARATIVA
+---------------------------------------------------------------------
+
+Flutter es DECLARATIVO. No se modifica la vista directamente: se
+describe cómo debe verse la pantalla a partir del ESTADO (la lista de
+artículos). Cuando el estado cambia, Flutter vuelve a construir lo
+que haga falta.
+
+Consecuencia directa: EL ADAPTADOR DESAPARECE COMO CLASE.
+Su trabajo se reparte así:
+
+  getCount()              -> parámetro itemCount de la lista
+  getView()               -> función itemBuilder, que recibe una
+                             posición y devuelve el widget de la fila
+  getItem()               -> no hace falta: itemBuilder accede
+                             directamente a la lista
+  getItemId()             -> una Key (ValueKey) en cada fila
+  convertView+ViewHolder  -> automático, lo hace Flutter
+  notifyDataSetChanged()  -> setState(() { ... })
+
+
+3. EL MODELO: CLASE Item
+---------------------------------------------------------------------
+
+Prácticamente igual que en Java. Se añade un id para identificar cada
+fila de forma única:
+
+    class Item {
+      final int id;
+      String nombre;
+      int cantidad;
+      String imagen; // ruta del asset, p. ej. 'assets/leche.png'
+
+      Item(this.id, this.nombre, this.cantidad, this.imagen);
+    }
+
+No hace falta que sea Serializable: al girar el iPhone el estado no
+se pierde, porque Flutter no destruye la pantalla como hace Android
+con la Activity. Desaparece onSaveInstanceState.
+
+
+4. LA LISTA: ListView.builder EN LUGAR DE ListView + BaseAdapter
+---------------------------------------------------------------------
+
+La pantalla es un StatefulWidget. Su estado guarda la lista:
+
+    final List<Item> _items = [];
+
+Y la lista se construye así:
+
+    ListView.builder(
+      itemCount: _items.length,              // = getCount()
+      itemBuilder: (context, i) {            // = getView()
+        final item = _items[i];
+        return ListTile(                     // = item_shopping.xml
+          key: ValueKey(item.id),            // = getItemId()
+          leading: Image.asset(item.imagen, width: 48),
+          title: Text(item.nombre),
+          subtitle: Text('Cantidad: ${item.cantidad}'),
+          trailing: TextButton(
+            onPressed: () => setState(() => _items.removeAt(i)),
+            child: const Text('Eliminar'),
+          ),
+          onLongPress: () => _mostrarMenu(i), // menú contextual
+        );
+      },
+    )
+
+Para añadir un artículo desde el botón del formulario:
+
+    setState(() {
+      _items.add(Item(_siguienteId++, nombre, cantidad, imagen));
+    });
+
+Diferencias con el adaptador de Android:
+
+  - No hay clase adaptador. El itemBuilder es una función que vive
+    dentro de la propia pantalla, junto a los datos.
+
+  - El layout de la fila no es un XML aparte que se infla: es un
+    widget (ListTile, o un Row con Image, Text y Button). Si se quiere
+    reutilizar, se saca a su propia clase (por ejemplo FilaArticulo),
+    pero sigue siendo código Dart.
+
+  - No hay convertView ni ViewHolder. ListView.builder construye bajo
+    demanda solo las filas que se ven en pantalla, y Flutter se
+    encarga él solo de reutilizar lo que puede. El programador no
+    escribe nada de reciclado.
+
+  - No hay notifyDataSetChanged(). La lista se modifica DENTRO de
+    setState(() { ... }). setState marca la pantalla como "sucia" y
+    Flutter llama otra vez a build(), que vuelve a generar la lista
+    con los datos nuevos. Si se cambia la lista fuera de setState,
+    los datos cambian pero la pantalla no se entera (es el mismo
+    error que olvidar notifyDataSetChanged en Android).
+
+  - La Key sustituye a getItemId(), pero aquí sí tiene un uso real:
+    cuando se borra una fila del medio, Flutter usa la Key para saber
+    qué fila es cuál y no mezclar el estado de una con el de otra.
+
+  - No existe el problema del foco. El botón "Eliminar" y la
+    pulsación larga de la fila conviven sin hacer nada especial: no
+    hace falta nada parecido a blocksDescendants.
+
+  - La lista vacía (setEmptyView en Android) es un simple if en el
+    método build():
+
+        _items.isEmpty
+            ? const Center(child: Text('La lista está vacía'))
+            : ListView.builder(...)
+
+
+5. EL DESPLEGABLE CON IMÁGENES: DropdownButton EN LUGAR DE
+   Spinner + ProductoSpinnerAdapter
+---------------------------------------------------------------------
+
+    DropdownButton<int>(
+      value: _seleccionado,
+      items: [
+        for (var i = 0; i < catalogo.length; i++)
+          DropdownMenuItem(
+            value: i,
+            child: Row(children: [
+              Image.asset(catalogo[i].imagen, width: 32),
+              const SizedBox(width: 12),
+              Text(catalogo[i].nombre),
+            ]),
+          ),
+      ],
+      onChanged: (i) => setState(() {
+        _seleccionado = i!;
+        _nombreController.text = catalogo[i].nombre;
+      }),
+    )
+
+Diferencias:
+
+  - Tampoco hay adaptador: se le pasa directamente la lista de
+    opciones ya construidas, cada una con su imagen y su texto.
+
+  - En Android hay dos métodos, getView() para el elemento
+    seleccionado y getDropDownView() para las opciones abiertas. En
+    Flutter, por defecto, el seleccionado se pinta igual que su
+    opción. Si se quiere que se vea distinto, DropdownButton tiene la
+    propiedad selectedItemBuilder, que hace el papel de getView().
+
+  - onChanged sustituye a setOnItemSelectedListener, y no hace falta
+    implementar onNothingSelected.
+
+  - Si se quiere el aspecto típico de iPhone (la "ruleta"), se usa
+    CupertinoPicker, que funciona con la misma idea: una lista de
+    widgets hijos, sin adaptador.
+
+
+6. MENÚS: MENÚ CONTEXTUAL EN ANDROID FRENTE A iOS CON FLUTTER
+---------------------------------------------------------------------
+
+En Android el menú contextual tiene un ciclo propio:
+
+  1. registerForContextMenu(listView)
+  2. onCreateContextMenu(): se infla res/menu/menu_contextual.xml
+  3. onContextItemSelected(): se comprueba el id de la opción y, para
+     saber QUÉ fila se pulsó, se lee AdapterContextMenuInfo.position
+  4. Con if/else, porque desde AGP 8 los R.id no son constantes y no
+     se pueden usar en un switch.
+
+En iPhone, "mantener pulsado y elegir una opción" se resuelve con una
+hoja de acciones (action sheet) que sale desde abajo. En Flutter:
+
+    // En la fila:  onLongPress: () => _mostrarMenu(i)
+
+    void _mostrarMenu(int i) {
+      showCupertinoModalPopup(
+        context: context,
+        builder: (ctx) => CupertinoActionSheet(
+          title: Text(_items[i].nombre),
+          actions: [
+            CupertinoActionSheetAction(
+              onPressed: () {
+                setState(() => _items[i].cantidad++);
+                Navigator.pop(ctx);
+              },
+              child: const Text('Añadir (+1)'),
+            ),
+            CupertinoActionSheetAction(
+              isDestructiveAction: true,   // se pinta en rojo
+              onPressed: () {
+                setState(() => _items.removeAt(i));
+                Navigator.pop(ctx);
+              },
+              child: const Text('Eliminar'),
+            ),
+          ],
+          cancelButton: CupertinoActionSheetAction(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancelar'),
+          ),
+        ),
+      );
+    }
+
+Para el menú contextual nativo de iOS (el que muestra la fila
+ampliada con las opciones debajo) Flutter tiene el widget
+CupertinoContextMenu, que envuelve la fila y recibe la lista de
+acciones directamente.
+
+Diferencias:
+
+  - No hay registerForContextMenu ni métodos del ciclo de vida de la
+    Activity. El menú se abre directamente desde el evento
+    onLongPress de la fila.
+
+  - No hace falta AdapterContextMenuInfo para saber qué fila se
+    pulsó. La función _mostrarMenu(i) se llama desde dentro del
+    itemBuilder, así que ya recibe la posición i de esa fila
+    (closure).
+
+  - Las opciones no van en un XML de menú (res/menu): se escriben en
+    el código como widgets, y cada una lleva su propia acción en
+    onPressed. Por eso desaparece el if/else que compara R.id.
+
+  - Navigator.pop(ctx) cierra el menú. En Android lo cierra el
+    sistema al devolver true en onContextItemSelected.
+
+  - isDestructiveAction pinta "Eliminar" en rojo, que es la
+    convención de iOS para acciones que borran.
+
+
+7. TEXTOS EN ESPAÑOL E INGLÉS
+---------------------------------------------------------------------
+
+En Android: res/values/strings.xml y res/values-en/strings.xml, y en
+el código getString(R.string.eliminar).
+
+En Flutter: ficheros lib/l10n/app_es.arb y lib/l10n/app_en.arb (JSON
+con las mismas claves) y el paquete oficial flutter_localizations. El
+texto se usa así:
+
+    Text(AppLocalizations.of(context)!.eliminar)
+
+En iOS, además, hay que declarar los idiomas soportados en el fichero
+ios/Runner/Info.plist (clave CFBundleLocalizations) para que el
+iPhone muestre la app en el idioma del sistema.
+
+
+8. RESUMEN COMPARATIVO
+---------------------------------------------------------------------
+
+  Concepto              Android (Java)                Flutter (Dart)
+  --------------------  ----------------------------  --------------------------
+  Adaptador             Clase BaseAdapter             No existe
+  Pintar una fila       getView()                     itemBuilder
+  Nº de elementos       getCount()                    itemCount
+  Obtener elemento      getItem()                     _items[i] directamente
+  Id del elemento       getItemId()                   Key (ValueKey)
+  Layout de la fila     item_shopping.xml (inflar)    Widget (ListTile / Row)
+  Reciclado de vistas   convertView + ViewHolder      Automático
+  Actualizar la lista   notifyDataSetChanged()        setState()
+  Lista vacía           setEmptyView()                if en build()
+  Spinner con imágenes  Spinner + adaptador propio    DropdownButton
+  Seleccionado/desplg.  getView()/getDropDownView()   selectedItemBuilder/items
+  Menú contextual       registerForContextMenu +      onLongPress +
+                        onCreate/onContextItemSel.    CupertinoActionSheet
+  Opciones del menú     res/menu/*.xml                Widgets en el código
+  Fila pulsada          AdapterContextMenuInfo        La posición i (closure)
+  Foco botón/fila       blocksDescendants             No hay problema
+  Textos es/en          values/, values-en/           app_es.arb, app_en.arb
+  Girar pantalla        onSaveInstanceState           No hace falta
+
+
+9. CÓMO SE EJECUTARÍA EN UN iPHONE
+---------------------------------------------------------------------
+
+  1. Instalar Flutter y, en un Mac, Xcode (necesario para compilar
+     cualquier app de iOS).
+  2. flutter create lista_compra
+  3. Poner las imágenes en assets/ y declararlas en pubspec.yaml.
+  4. flutter run -> abre la app en el simulador de iPhone o en un
+     iPhone conectado por cable.
+  5. Con una cuenta de Apple gratuita se puede instalar en el propio
+     iPhone, aunque la instalación caduca a los 7 días. Para
+     publicarla en la App Store hace falta la cuenta de desarrollador
+     de pago.
+
+El mismo código serviría también para Android, que es la principal
+ventaja de Flutter frente a hacer dos apps nativas por separado.
+
+
+10. CONCLUSIÓN
+---------------------------------------------------------------------
+
+La diferencia principal está en los adaptadores. En Android el
+adaptador es una clase que hay que programar entera: decir cuántos
+elementos hay, inflar y reciclar las filas, guardar las vistas en un
+ViewHolder y avisar de cada cambio con notifyDataSetChanged().
+
+En Flutter ese trabajo desaparece: basta con pasar el número de
+elementos y una función (itemBuilder) que dibuja una fila. El
+reciclado es automático y la lista se actualiza sola al cambiar el
+estado dentro de setState(). Lo único imprescindible es acordarse de
+hacer los cambios dentro de setState(), igual que en Android no se
+puede olvidar notifyDataSetChanged().
+
+Con los menús pasa algo parecido. En Android el menú contextual tiene
+su propio ciclo (registrar, crear y seleccionar), un XML de menú y
+hay que pedirle al adaptador qué fila se pulsó. En Flutter se abre
+directamente desde la pulsación larga de la fila con una hoja de
+acciones de estilo iOS, las opciones se escriben como widgets y la
+fila pulsada ya se conoce sin consultar nada más.
